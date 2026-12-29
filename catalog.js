@@ -6,16 +6,18 @@ const LRC='https://lrclib.net/api';
 async function searchSongs(q){
   const parts=q.split(/\s+[—–-]\s+/);let url=`${LRC}/search?q=${encodeURIComponent(q)}`;
   if(parts.length===2)url=`${LRC}/search?artist_name=${encodeURIComponent(parts[0])}&track_name=${encodeURIComponent(parts[1])}`;
-  let r=await getJSON(url);if(!r.length&&parts.length===2)r=await getJSON(`${LRC}/search?q=${encodeURIComponent(q)}`);
-  // synced first, drop duplicates
-  const seen=new Set();return r.sort((a,b)=>(!!b.syncedLyrics)-(!!a.syncedLyrics)).filter(x=>{const k=(x.artistName+x.trackName).toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).slice(0,10);
+  let r=await getJSON(url);if(parts.length===2&&!r.some(x=>x.syncedLyrics)) {
+    const extra=await getJSON(LRC+'/search?q='+encodeURIComponent(parts.join(' ')),4000).catch(()=>[]);
+    r=r.concat(extra);
+  }
+  return rankedSongs(r,parts).slice(0,14);
 }
 function renderResults(list){
   const R=$('#results');
-  if(!list.length){R.innerHTML='<div class="msg">Нічого не знайшов 😿 Спробуй інакше: «виконавець — назва»</div>';return}
+  if(!list.length){R.innerHTML='<div class="msg">Нічого не знайшов  Спробуй інакше: «виконавець — назва»</div>';return}
   R.innerHTML='';list.forEach((x,i)=>{const b=document.createElement('button');b.className='res';b.style.setProperty('--rr',((i%2?1:-1)*(.6+i%3*.4))+'deg');b.style.setProperty('--d',(i*.06)+'s');
     b.innerHTML=`<span class="pl"><svg viewBox="0 0 20 20"><path d="M3 1l15 9-15 9z"/></svg></span><span style="flex:1;min-width:0"><b>${esc(x.trackName)}</b><small>${esc(x.artistName)} · ${fmt(x.duration)}</small></span>`+
-      (x.syncedLyrics?'<span class="tagl">⏱ караоке</span>':x.instrumental?'<span class="tagl no">без слів</span>':'<span class="tagl no">лише текст</span>');
+      (x.syncedLyrics?'<span class="tagl">З таймкодами</span>':x.instrumental?'<span class="tagl no">без слів</span>':'<span class="tagl no">лише текст</span>');
     b.onclick=()=>playTrack(x);R.appendChild(b)});
 }
 /* search suggestions as you type */
@@ -27,7 +29,7 @@ sgIn.addEventListener('input',()=>{++sgN;clearTimeout(sgT);const q=sgIn.value.tr
     try{const [ar,tr]=await Promise.all([jsonp(`${DZ}/search/artist?q=${encodeURIComponent(q)}&limit=2`),jsonp(`${DZ}/search?q=${encodeURIComponent(q)}&limit=6`)]);
       if(n!==sgN||document.activeElement!==sgIn)return;const items=[];
       (ar.data||[]).forEach(a=>items.push({kind:'artist',label:a.name,img:a.picture_small,go:()=>{sgIn.value=a.name;hideSugg();$('#search').requestSubmit()}}));
-      (tr.data||[]).forEach(t=>items.push({kind:'track',label:t.title_short||t.title,sub:t.artist.name,img:t.album&&t.album.cover_small,go:()=>{hideSugg();sgIn.value=`${t.artist.name} — ${t.title_short||t.title}`;playRec({artist:t.artist.name,track:t.title_short||t.title,cover:t.album&&t.album.cover_medium})}}));
+      (tr.data||[]).forEach(t=>items.push({kind:'track',label:t.title_short||t.title,sub:t.artist.name,img:t.album&&t.album.cover_small,go:()=>{hideSugg();sgIn.value=`${t.artist.name} — ${t.title_short||t.title}`;playRec({artist:t.artist.name,track:t.title_short||t.title,duration:t.duration,cover:t.album&&t.album.cover_medium})}}));
       if(!items.length){hideSugg();return}
       sgBox.innerHTML='';items.forEach((it,i)=>{const b=document.createElement('button');b.type='button';b.className='sg';
         b.innerHTML=(it.img?`<img class="${it.kind==='artist'?'art':''}" src="${esc(it.img)}" alt="">`:'')+`<span><b>${esc(it.label)}</b><small>${it.kind==='artist'?'виконавець':esc(it.sub)}</small></span>`;
@@ -39,7 +41,7 @@ sgIn.addEventListener('blur',()=>setTimeout(hideSugg,150));
 $('#search').onsubmit=async e=>{e.preventDefault();hideSugg();const q=$('#search input').value.trim();if(!q)return;const id=++searchId;
   $('#results').innerHTML='<div class="msg">шукаю…</div>';
   try{const r=await searchSongs(q);if(searchId!==id)return;renderResults(r)}catch(err){if(searchId!==id)return;$('#results').innerHTML='<div class="msg">Не вдалося зв’язатися з базою текстів. Перевір інтернет і спробуй ще.</div>'}};
-const IDEAS=['Billie Eilish — Birds of a Feather','Imagine Dragons — Believer','Arctic Monkeys — Do I Wanna Know?','Olivia Rodrigo — good 4 u','The Weeknd — Blinding Lights','Lana Del Rey — Summertime Sadness','Nirvana — Smells Like Teen Spirit','Dua Lipa — Levitating'];
+const IDEAS=['Wham! — Last Christmas','Adele — Hello','Coldplay — Yellow','Harry Styles — As It Was','Ed Sheeran — Perfect','Sia — Chandelier','Billie Eilish — Birds of a Feather','Imagine Dragons — Believer','Arctic Monkeys — Do I Wanna Know?','Olivia Rodrigo — good 4 u','The Weeknd — Blinding Lights','Lana Del Rey — Summertime Sadness','Nirvana — Smells Like Teen Spirit','Dua Lipa — Levitating'];
 /* recommendations: Deezer (JSONP) related artists + their top tracks */
 let jsonpN=0;
 function jsonp(url,ms=8000){return new Promise((res,rej)=>{const cb='dz'+(++jsonpN)+Date.now(),sc=document.createElement('script');
@@ -70,7 +72,7 @@ async function showRecs(){
   if(!song||!song.meta)return;const R=$('#recs'),row=$('#recRow');R.classList.remove('hidden');$('#recBtn').classList.add('on');
   row.innerHTML='<div class="rmsg">підбираю пісні…</div>';
   const active=song,list=await getRecs(song.meta);if(active!==song)return;
-  if(!list.length){row.innerHTML='<div class="rmsg">Не вдалося знайти рекомендації 😿</div>';return}
+  if(!list.length){row.innerHTML='<div class="rmsg">Не вдалося знайти рекомендації </div>';return}
   row.innerHTML='';list.forEach((r,i)=>{const b=document.createElement('button');b.className='rec';b.style.setProperty('--rr',(i%2?1.5:-1.5)+'deg');
     b.innerHTML=(r.cover?`<img src="${esc(r.cover)}" alt="" loading="lazy">`:'<img src="st_cassette.webp" alt="" style="object-fit:contain">')+`<b>${esc(r.track)}</b><small>${esc(r.artist)}</small>`;
     b.onclick=()=>playRec(r);row.appendChild(b)});
@@ -84,34 +86,6 @@ function refreshFav(){const on=song&&isFav(song.meta);$('#favBtn').classList.tog
 $('#favBtn').onclick=()=>{if(!song||!song.meta)return;let f=favs();
   if(isFav(song.meta)){f=f.filter(x=>x.id!==song.meta.id);toast('Прибрано з обраного')}else{f.unshift({...song.meta,cover:song.cover||''});toast('♥ Додано в обране')}
   store.set('favs',f);refreshFav();refreshChips()};
-/* --- YouTube video lookup (no key needed; optional key in localStorage 'ytkey') --- */
-const PIPED='https://api.piped.private.coffee';
-const INV=['https://inv.nadeko.net','https://invidious.nerdvpn.de'];
-async function findVideos(artist,track,dur){
-  const q=`${artist} ${track}`;let out=[];
-  const key=store.get('ytkey','');
-  if(key){try{const r=await getJSON(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=6&q=${encodeURIComponent(q)}&key=${encodeURIComponent(key)}`,2600);
-    out=r.items.map(i=>({id:i.id.videoId,title:i.snippet.title,len:0}))}catch(e){}}
-  if(!out.length){
-    const query=encodeURIComponent(q);
-    const candidates=async (host,provider)=>{
-      const response=provider==='piped'
-        ?await getJSON(host+'/search?q='+query+'&filter=videos',3100)
-        :await getJSON(host+'/api/v1/search?q='+query+'&type=video',3100);
-      const items=provider==='piped'?response.items:response;
-      const found=(items||[]).map(v=>({
-        id:v.videoId||ytId(v.url||'')||v.url?.split('v=')[1]?.split('&')[0],
-        title:v.title||'',len:v.duration||v.lengthSeconds,studio:/ - Topic$/.test(v.uploaderName||v.author||'')
-      })).filter(v=>/^[\w-]{11}$/.test(v.id)&&v.len>0).slice(0,10);
-      if(!found.length)throw Error('empty');return found;
-    };
-    try{out=await Promise.any([candidates(PIPED,'piped'),candidates(INV[1],'invidious'),candidates(INV[0],'invidious')])}catch{}
-  }
-  // prefer the version whose length matches the lyrics timing; avoid live/cover/remix
-  const bad=/live|cover|remix|sped|slowed|karaoke|reaction|8d|instrumental/i,good=/audio|lyric/i,clip=/official (music )?video|music video|\(video\)|clip/i;
-  out.forEach(v=>{v.score=(v.len?Math.abs(v.len-dur)*1.5:6)+(bad.test(v.title)?40:0)-(good.test(v.title)?2:0)+(clip.test(v.title)?4:0)-(v.studio?8:0)});
-  return out.sort((a,b)=>a.score-b.score);
-}
 /* --- translation into Ukrainian --- */
 async function gtx(text,extra=''){const r=await getJSON(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uk&dt=t${extra}&q=${encodeURIComponent(text)}`);return r}
 const SLANG=[[/\bbab(y|e)\b/gi,'darling'],[/\bgonna\b/gi,'going to'],[/\bwanna\b/gi,'want to'],[/\bgotta\b/gi,'have to'],[/\bain'?t\b/gi,'is not'],
@@ -123,31 +97,3 @@ function clean(l){let x=l;SLANG.forEach(([r,v])=>x=x.replace(r,v));return x.repl
 async function gtxVia(text){ // browser first, then our Cloudflare proxy (different network, cached)
   try{return await gtx(text)}catch(e){}
   return await getJSON(`${API}/tr?q=${encodeURIComponent(text)}`,9000)}
-/* video window: drag anywhere by the yellow tab, resize by the corner */
-(function(){const W=$('#ytwrap'),root=document.documentElement;
-  const box=store.get('ytbox',null);
-  function apply(b,save){const w=Math.max(210,Math.min(innerWidth-10,b.w)),h=Math.max(210,(w-10)*9/16+10);
-    const x=Math.max(4,Math.min(innerWidth-w-4,b.x)),y=Math.max(30,Math.min(innerHeight-h-12,b.y));
-    root.style.setProperty('--yx',x+'px');root.style.setProperty('--yy',y+'px');root.style.setProperty('--yw',w+'px');if(save)store.set('ytbox',{x,y,w})}
-  if(box)apply(box);
-  function cur(){const r=W.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}}
-  function hook(el,mode){el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);const s=cur(),sx=e.clientX,sy=e.clientY;
-      document.body.classList.add('dragging');W.classList.add('drag');
-      const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;apply(mode==='move'?{x:s.x+dx,y:s.y+dy,w:s.w}:{x:s.x,y:s.y,w:s.w+Math.max(dx,dy*16/9)})};
-      const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);
-        document.body.classList.remove('dragging');W.classList.remove('drag');apply(cur(),true)};
-      el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)})}
-  hook($('#ythandle'),'move');
-  if(matchMedia('(pointer:coarse)').matches){document.body.classList.add('touch');$('#ythandle').textContent='⠿ Перетягни'}
-  // resize from any corner, keeping 16:9 and the opposite corner in place
-  document.querySelectorAll('.yc').forEach(el=>el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);
-    const c=el.dataset.c,s=cur(),sx=e.clientX,sy=e.clientY,h0=s.w*9/16;document.body.classList.add('dragging');W.classList.add('drag');
-    const mv=ev=>{const dx=(ev.clientX-sx)*(c.includes('l')?-1:1),dy=(ev.clientY-sy)*(c.includes('t')?-1:1);
-      const w=Math.max(210,Math.min(innerWidth-10,s.w+(Math.abs(dx)>Math.abs(dy*16/9)?dx:dy*16/9))),h=Math.max(200,(w-10)*9/16);
-      apply({x:c.includes('l')?s.x+s.w-w:s.x,y:c.includes('t')?s.y+h0-h:s.y,w})};
-    const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);document.body.classList.remove('dragging');W.classList.remove('drag');apply(cur(),true)};
-    el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}));
-  // Keep the embedded player's own controls accessible.
-  addEventListener('resize',()=>{const b=store.get('ytbox',null);if(b)apply(b)});
-})();
-

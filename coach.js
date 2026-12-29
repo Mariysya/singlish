@@ -1,6 +1,5 @@
 'use strict';
-// Only send a local transcript to an online service when the user opted in.
-const canSend=s=>!!s&&(s.meta||s.online)&&navigator.onLine;
+const canSend=s=>!!s?.meta&&navigator.onLine;
 const glossary=new Map();
 const notes=[
   ['cut','вирізати','Після cut можна назвати предмет, а out of підказує, з чого його вирізають. Тут учорашній день уявляють аркушем паперу.'],
@@ -57,7 +56,7 @@ function refreshText(s){
   if(mode==='study')document.querySelectorAll('.sl .uk').forEach((e,i)=>e.textContent=s.lines[i].tr?.uk||'');
 }
 async function translateSong(s){
-  const key='tr2:'+s.meta?.id, cache=s.meta?store.get(key,[]):[];
+  const ref=s.lines,key='tr2:'+(s.timing||s.meta?.id), cache=s.meta?store.get(key,[]):[];
   if(Array.isArray(cache)&&cache.length===s.lines.length)s.lines.forEach((l,i)=>{if(typeof cache[i]==='string')l.tr={uk:cache[i]}});
   refreshText(s);
   const unique=[...new Set(s.lines.filter(l=>!l.tr?.uk).map(l=>l.en))];
@@ -71,6 +70,7 @@ async function translateSong(s){
   async function translate(lines,depth=0){
     if(song!==s||!canSend(s))return;
     const result=await gtxVia(lines.map(clean).join('\n'));
+    if(s!==song||s.lines!==ref)return;
     const parts=result[0].map(x=>x[0]).join('').trim().split('\n');
     if(parts.length!==lines.length){
       if(depth<3&&lines.length>1){
@@ -82,7 +82,8 @@ async function translateSong(s){
     const pairs=new Map(lines.map((en,i)=>[en,parts[i].trim()]));
     s.lines.forEach(l=>{if(pairs.get(l.en))l.tr={uk:pairs.get(l.en)}});refreshText(s);
   }
-  for(const b of batches){if(s!==song)break;try{await translate(b)}catch{break}}
+  for(const b of batches){if(s!==song||s.lines!==ref)return;try{await translate(b)}catch{break}}
+  if(s.lines!==ref||s!==song)return;
   if(s.meta)store.set(key,s.lines.map(l=>l.tr?.uk||''));
   if(song===s&&s.lines.some(l=>!l.tr?.uk)&&lang==='uk'){
     $('#status').innerHTML='Частина перекладу недоступна. <button>Спробувати ще</button>';
@@ -164,7 +165,7 @@ function pairList(pairs){
   }
 }
 const linePairs=(l,i)=>findPhrases(l.en).map(h=>({en:h.p,uk:h.m,idx:i}));
-function fallbackLabel(s){return s.id==='demo'?'Розбір демо':s.local&&!s.online?'Локальний розбір':s.originDenied?'ШІ доступний на сайті Singlish · локальні підказки':'ШІ недоступний · підказки зі словника'}
+function fallbackLabel(s){return s.id==='demo'?'Розбір демо':s.originDenied?'ШІ доступний на сайті Singlish · локальні підказки':'ШІ недоступний · підказки зі словника'}
 async function coachLine(i){
   const s=song,l=s.lines[i],draw=()=>`<p class="sample">${esc(l.en)}</p><p>${esc(l.tr?.uk||'')}</p>`;
   const id=panel('Рядок '+(i+1),draw()+'<small>Готую пояснення…</small>');
@@ -174,7 +175,7 @@ async function coachLine(i){
   $('#coachBody').innerHTML=draw()+`<small>${data?'Пояснення ШІ':fallbackLabel(s)}</small>
     <p>${esc(data?.about||n?.[2]||'Обери слово в режимі «Розбір», щоб подивитися його значення.')}</p>
     <div class="bb"><button id="hearLine">▶ Слухати</button><button id="saveLine">＋ Рядок</button><button id="openStudy">До слів</button></div>`;
-  $('#hearLine').onclick=()=>playLine(i,false);saveCoach($('#saveLine'),l.en,l.tr?.uk,l);
+  if(player.readOnly||song.approx)$('#hearLine').textContent='Вимова';$('#hearLine').onclick=()=>player.readOnly||song.approx?say(l.en):playLine(i,false);saveCoach($('#saveLine'),l.en,l.tr?.uk,l);
   $('#openStudy').onclick=()=>{closeBubble();studyOpen=i;showMode('study');requestAnimationFrame(()=>$('.sl.open')?.scrollIntoView({block:'nearest'}))};
   pairList([...(n?[{en:n[0],uk:n[1],idx:i}]:[]),...(data?.phrases||[]),...linePairs(l,i)]);
 }

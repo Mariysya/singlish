@@ -5,27 +5,22 @@ const lyr=$('#lyrics'),stage=$('#stage');
 function openSong(s,p){
   teardown();$('#more').classList.add('hidden');showMode('sing');
   browsing=false;stage.classList.remove('browsing');$('#backNow').classList.add('hidden');$('#recs').classList.add('hidden');
-  song=s;player=p;cur=-2;sync=Number(store.get("sync:"+s.id,0))||0;lastBeat=-1;
+  song=s;player=p;cur=-2;sync=initialShift(s,p);lastBeat=-1;
   $('#ptitle').textContent=s.title;
   $('#partist').textContent=s.artist;
   const L=$('#langs');L.innerHTML='';
   const opts=[...s.langs,['off','без перекладу']];
   if(lang!=='off'&&!s.langs.find(x=>x[0]===lang))lang=s.langs.length?s.langs[0][0]:'off';
   opts.forEach(([k,lab])=>{const b=document.createElement('button');b.textContent=lab;b.dataset.k=k;b.onclick=()=>setLang(k);L.appendChild(b)});
-  lyr.innerHTML='<li class="intro" id="introDots">• • •</li>'+s.lines.map((l,i)=>{
-    const words=l.en.split(/\s+/),syl=w=>Math.max(1,(w.toLowerCase().replace(/e\b/,'').match(/[aeiouy]+/g)||[]).length)+.35;
-    const total=words.reduce((s,w)=>s+syl(w),0);let acc=0;l.syl=total;
-    const ws=words.map((w,k)=>{const a=acc/total;acc+=syl(w);const b=acc/total;const wt=l.words&&l.words[k]?` data-t="${l.words[k].t}"`:'';
-      return `<span class="w" data-a="${a.toFixed(4)}" data-b="${b.toFixed(4)}"${wt}>${esc(w)}</span>`}).join('');
-    return `<li class="line" data-i="${i}"><div class="en">${ws}</div><div class="tr"></div></li>`}).join('');
+  rebuildText(s);
   $('#home').classList.add('hidden');$('#player').classList.remove('hidden');window.scrollTo(0,0);
 
   setLang(lang);applyFs();
   $('#dur').textContent=fmt(player.duration);
   preparePlayer(s,p);
-  $('#ytwrap').classList.toggle('hidden',!player.yt);$('#ytwrap').classList.remove('mini');$('#vidBtn').classList.remove('on');$('#vidBtn').classList.toggle('hidden',!player.yt);
+  show($('#ytwrap'),!!p.yt);
   $('#favBtn').classList.toggle('hidden',!s.meta);refreshFav();setStatus(s.approx?'Приблизний час рядків · зсув можна змінити в налаштуваннях':'');
-  requestAnimationFrame(()=>center(-1,true));
+  requestAnimationFrame(()=>{if(song===s)center(cur,true)});
   setPlayIcon();loop();
 }
 function setLang(k){lang=k;if(song.langs.length)store.set('lang',k);document.body.classList.toggle('notr',k==='off');
@@ -38,8 +33,9 @@ let curY=0,browsing=false,browseT=null;
 function setY(y,instant){curY=y;if(instant){lyr.style.transition='none';lyr.style.transform=`translateY(${y}px)`;lyr.offsetHeight;lyr.style.transition=''}else lyr.style.transform=`translateY(${y}px)`}
 function center(i,instant){
   if(browsing)return;
+  if(!stage.clientHeight)return;
   const el=i<0?$('#introDots'):lyr.children[i+1];if(!el)return;
-  const y=stage.clientHeight*.4-(el.offsetTop+el.offsetHeight/2);curY=y;
+  const y=stage.clientHeight*(i<0 ? .20 : .43)-(el.offsetTop+el.offsetHeight/2);curY=y;
   if(instant){lyr.style.transition='none';lyr.style.transform=`translateY(${y}px)`;lyr.offsetHeight;lyr.style.transition=''}
   else lyr.style.transform=`translateY(${y}px)`}
 function setActive(i,previous){
@@ -56,17 +52,17 @@ let raf,seeking=false;
 function loop(){
   cancelAnimationFrame(raf);
   const step=()=>{
-    if(!song)return;const raw=player.time(), t=raw-sync+.045,L=song.lines; if(!paintFrame(raw)) {raf=requestAnimationFrame(step);return}
+    if(!song||player.readOnly)return;const raw=player.time(), t=raw-sync+.018,L=song.lines; if(!paintFrame(raw)) {raf=requestAnimationFrame(step);return}
     let i=-1;for(let lo=0,hi=L.length;lo<hi;){const mid=(hi+lo)>>1;if(t>=L[mid].t){i=mid;lo=mid+1}else hi=mid}
+    if(song.approx)i=-1;
     if(game&&(game.waiting||game.replay)&&game.active)i=Math.max(i,game.active.li); // paused before a gap line: show that line
     if(i!==cur){const old=cur;cur=i;setActive(i,old)}
     if(i>=0){
       const start=L[i].t,next=i+1<L.length?L[i+1].t:start+5;
-      const gap=next-start,len=Math.max(.6,Math.min(gap*.94,.35+(L[i].syl||4)*.27));
-      const p=Math.max(0,Math.min(1,(t-start)/len)),ws=lyr.children[i+1].querySelectorAll('.w');
+      const ws=lyr.children[i+1].querySelectorAll('.w');
       ws.forEach((w,k)=>{let v;
-        if(w.dataset.t){const wt=+w.dataset.t,nt=ws[k+1]&&ws[k+1].dataset.t?+ws[k+1].dataset.t:Math.min(next,wt+.6);v=(t-wt)/Math.max(.08,nt-wt)}
-        else{const a=+w.dataset.a,b=+w.dataset.b;v=(p-a)/(b-a||1)}
+        if(w.dataset.t!=null){const wt=+w.dataset.t,nt=ws[k+1]&&ws[k+1].dataset.t?+ws[k+1].dataset.t:Math.min(next,wt+.6);v=(t-wt)/Math.max(.08,nt-wt)}
+        else v=1;
         const val=clamp(v,0,1).toFixed(3);if(val!==w._done){w._done=val;w.style.setProperty('--w',val)}});
     }
     if(game&&!game.done)gameTick(t,i);
@@ -93,6 +89,7 @@ stage.addEventListener('click',e=>{
   if(stage._skipClick){stage._skipClick=false;return}
   if(!song)return;const li=e.target.closest('.line');
   if(!li||game){togglePlay();return}
+  if(player.readOnly){studyOpen=+li.dataset.i;showMode('study');return}
   jumpLine(+li.dataset.i);endBrowse();setTimeout(setPlayIcon,300);
 });
 let loopLine=null,studyCur=-2,studyOpen=-1,rate=1;
@@ -101,14 +98,14 @@ function say(text){
     speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.9;
     const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en[-_]/i.test(v.lang));
     if(voice)u.voice=voice;
-    else if(song?.local&&!song.online)return toast('На пристрої немає локального англійського голосу');
+    
     u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))toast('Озвучка недоступна в цьому браузері')};
     speechSynthesis.speak(u);
   }catch{toast('Озвучка недоступна в цьому браузері')}
 }
 function renderStudy(){
   const S=$('#study');studyCur=-2;
-  S.innerHTML='<div class="shint">Тапни рядок — побачиш фрази, слова й зможеш прослухати його окремо</div>'+song.lines.map((l,i)=>{
+  S.innerHTML='<div class="shint">'+(player.readOnly||song.approx?'Вибери рядок для перекладу, вимови й розбору слів.':'Вибери рядок, щоб почути його окремо або розібрати слова.')+'</div>'+song.lines.map((l,i)=>{
     const hits=findPhrases(l.en);
     return `<div class="sl${i===studyOpen?' open':''}" data-i="${i}"><div class="en" role="button" tabindex="0">${markPhrases(l.en,hits)}</div><div class="uk">${esc((l.tr||{}).uk||'')}</div><div class="more"></div></div>`}).join('');
   if(studyOpen>=0)fillMore(studyOpen);
@@ -148,7 +145,7 @@ function showMode(m){mode=m;setMode(m);const st=m==='study';$('#study').classLis
   if(!st)requestAnimationFrame(()=>center(cur,true))}
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{
   const m=b.dataset.m;if(m===mode&&m!=='game')return;
-  closeBubble();if(m==='game'){if(player.yt&&!player.ready)return toast('Дочекайся завантаження відео');if(!game){setRate(1);showMode('sing');setMode('game');player.pause();setPlayIcon();$('#gstart').classList.remove('hidden')}return}
+  closeBubble();if(m==='game'){if(player.readOnly||song.approx)return;if(player.yt&&!player.ready)return toast('Дочекайся завантаження відео');if(!game){setRate(1);showMode('sing');setMode('game');player.pause();setPlayIcon();$('#gstart').classList.remove('hidden')}return}
   if(game)quitGame(true);showMode(m)});
 $('#gCancel').onclick=()=>{$('#gstart').classList.add('hidden');setMode(mode)};
 document.querySelectorAll('#gstart .lv button').forEach(b=>b.onclick=()=>startGame(b.dataset.l));
@@ -252,3 +249,10 @@ function quitGame(silent){
   ['#hud','#gamebar','#gres','#gstart'].forEach(x=>$(x).classList.add('hidden'));setMode('sing');
 }
 
+function rebuildText(s){
+  lyr.innerHTML='<li class="intro" id="introDots">• • •</li>'+s.lines.map((l,i)=>{
+    const words=l.en.split(/\s+/);
+    const ws=words.map((w,k)=>{const wt=l.words&&l.words[k]?` data-t="${l.words[k].t}"`:'';
+      return `<span class="w"${wt}>${esc(w)}</span>`}).join(' ');
+    return `<li class="line" data-i="${i}"><div class="en">${ws}</div><div class="tr"></div></li>`}).join('');
+}

@@ -108,8 +108,10 @@ async function fetchWordTimes(x,lines){
       res=alignYRC(lines,parseYRC(y));if(res)break}
   }catch(e){return null}
   if(res)store.set(key,res);return res}
-async function attachWordTimes(x,s){const T=await fetchWordTimes(x,s.lines);if(!T||song!==s)return;
-  s.lines.forEach((l,i)=>{if(T[i])l.words=T[i].map(t=>({t}))});
+async function attachWordTimes(x,s){const ref=s.lines;
+  if(ref.every(l=>l.words?.length)){s.wordSync=true;return}
+  const T=await fetchWordTimes(x,ref);if(!T||song!==s||ref!==s.lines||T.length!==ref.length)return;
+  s.lines.forEach((l,i)=>{if(!l.words&&T[i])l.words=T[i].map(t=>({t}))});
   lyr.querySelectorAll('.line').forEach(li=>{const l=s.lines[+li.dataset.i];if(!l.words)return;li.querySelectorAll('.w').forEach((w,k)=>{if(l.words[k])w.dataset.t=l.words[k].t})});
   s.wordSync=true}
 /* ================= 🔍 study mode ================= */

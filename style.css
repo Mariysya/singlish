@@ -306,8 +306,8 @@ body.notr .line .tr{display:none}
 .ph .addb{background:var(--deep);color:var(--paper)}
 #backNow{bottom:155px}
 #ytcover{pointer-events:none}
-#ytwrap{top:var(--yy,calc(100dvh - 360px));z-index:6}
-#ytwrap.compact{width:174px;height:103px}
+
+
 #gamebar{bottom:150px;border-radius:16px;background:#f9f6eb}
 #gamebar .opts button{border-radius:10px;clip-path:none;font-size:13px;overflow-wrap:anywhere}
 #toast{pointer-events:none;bottom:18px;font:620 14px Onest;border-radius:13px;clip-path:none;text-align:center;background:#fefcf3;white-space:normal;width:max-content;max-width:90vw;padding:12px 20px;box-shadow:0 4px 20px #10042177}
@@ -383,9 +383,9 @@ body:has(#player:not(.hidden)) #toast.show{transform:translate(-50%,0)}
 body.gaming #repeat,body.gaming #markA,body.gaming #markB,body.gaming #clearAB{pointer-events:none;opacity:.45}
 body.gaming.lv-pro .line .tr{display:none}
 body.gaming #study{display:none}
-#ytwrap .yc.tr{margin:0;padding:0;display:grid}
-#ytwrap .ythandle{touch-action:none}
-#ytwrap{contain:layout}
+
+
+
 #seek{outline-offset:6px}
 @media(max-width:660px){#collage{right:-7px}}
 @media(max-width:360px){.hero h1{font-size:7.65vw}}
@@ -402,26 +402,26 @@ dialog .songInfo{color:var(--paper);font-weight:670;overflow-wrap:anywhere}
 #videoNotice{text-align:center;color:var(--acid);font-size:14px}
 #videoNotice button{padding:6px 12px;text-decoration:underline}
 /* Keep a 200 × 200 viewport available for the standard YouTube player. */
-#ytwrap{left:var(--yx,18px);top:var(--yy,172px);width:var(--yw,366px);height:max(210px,calc((var(--yw,366px) - 10px)*9/16 + 10px));transform:none;background:#150c2c;border-radius:10px}
-#ytwrap.compact{width:264px;height:210px}
-#player:has(#ytwrap:not(.hidden)) :is(#stage,#study){margin-left:min(40vw,calc(var(--yw,366px) + 36px))}
-#player:has(#ytwrap.compact:not(.hidden)) :is(#stage,#study){margin-left:300px}
-#player:has(#ytwrap:not(.hidden)) #lyrics{padding:0 5vw}
-#player:has(#ytwrap:not(.hidden)) .line{font-size:min(4vw,var(--fs))}
-#player:has(#ytwrap:not(.hidden)) .en{overflow-wrap:anywhere}
+
+
+
+
+
+
+
 @media(max-width:940px) and (orientation:portrait){
-  #ytwrap,#ytwrap.compact{position:relative;left:auto;top:auto;flex:none;width:min(94vw,366px);height:210px;margin:5px auto 0}
-  #ytwrap.compact{width:min(94vw,250px)}
-  #ytwrap .yc,#ytwrap .ythandle,#ytwrap .yc.tr{display:none}
-  #player:has(#ytwrap:not(.hidden)) :is(#stage,#study),#player:has(#ytwrap.compact:not(.hidden)) :is(#stage,#study){margin-left:0}
-  #player:has(#ytwrap:not(.hidden)) #lyrics{padding:0 25px}
-  #player:has(#ytwrap:not(.hidden)) .line{font-size:min(6.1vw,var(--fs))}
+
+
+
+
+
+
 }
 @media(max-height:600px) and (orientation:landscape), (max-width:940px) and (orientation:landscape){
-  #ytwrap,#ytwrap.compact{top:max(8px,calc(50dvh - 107px));width:clamp(210px,34vw,350px);height:210px;left:6px}
-  #ytwrap .yc,#ytwrap .ythandle,#ytwrap .yc.tr{display:none}
-  #player:has(#ytwrap:not(.hidden)) :is(#stage,#study),#player:has(#ytwrap.compact:not(.hidden)) :is(#stage,#study){margin-left:max(224px,36vw)}
-  #player:has(#ytwrap:not(.hidden)) .line{font-size:min(3.25vw,var(--fs))}
+
+
+
+
 }
 #syncNow button{flex:none}
 #gamebar .q{color:var(--ink)}
