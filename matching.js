@@ -48,17 +48,22 @@ function chooseTiming(s,duration){
 }
 function videoKey(s,p){return 'sync3:'+s.id+':'+(s.timing||0)+':'+(p.list?.[p.k]?.id||'demo')}
 function initialShift(s,p){
+  readPins(s,p);
+  if(pins.length)return +(pins[0][1]-pins[0][0]).toFixed(3);
   const saved=store.get('sync:'+s.id,0);
   const legacy=(!p.yt||store.get('video:'+s.id,null)===p.list?.[p.k]?.id)&&(!s.timing||s.timing===s.meta?.id);
   return clamp(Number(store.get(videoKey(s,p),legacy?saved:0))||0,-120,120);
 }
-function rememberShift(){store.set(videoKey(song,player),sync)}
+function rememberShift(){
+  const k=videoKey(song,player);
+  if(!store.set('points:'+k,pins)||!store.set(k,sync))toast('Не вдалося зберегти час у браузері');
+}
 function describeTiming(){
   if(!song||!player)return;
   const different=player.ready&&player.p?.getDuration?.()>0&&Math.abs(player.duration-song.lyrDur)>2.5;
-  const label=player.readOnly?'Розбір без музики':song.approx?'Без точних таймкодів':different?'Тривалість запису відрізняється':song.id==='demo'?'Демо · Paper Stars':song.wordSync?'Таймкоди слів':'Таймкоди рядків';
-  $('#syncInfo').classList.toggle('mismatch',!!different&&!sync);
-  $('#syncInfo').textContent=label+(sync?' · '+(sync>0?'+':'')+sync+' с':'');
+  const label=pins.length>1?'Підігнано за мітками':player.readOnly?'Розбір без музики':song.approx?'Без точних таймкодів':different?'Тривалість запису відрізняється':song.id==='demo'?'Демо · Paper Stars':song.wordSync?'Таймкоди слів':'Таймкоди рядків';
+  $('#syncInfo').classList.toggle('mismatch',!!different&&!sync&&!pins.length);
+  $('#syncInfo').textContent=label+(pins.length>1?' · '+pins.length:sync?' · '+(sync>0?'+':'')+sync+' с':'');
 }
 function annotate(s){
   if(!s.meta)return;
@@ -70,9 +75,9 @@ function annotate(s){
 function reconcileDuration(p){
   if(player!==p||p.failed||!p.ready||!song||!p.p?.getDuration?.())return;
   const actual=p.p.getDuration();
-  if(p.matched===Math.round(actual)||actual<10)return;
+  if(p.matched===Math.round(actual)||actual<10||capture||visible($('#linePicker')))return;
   p.matched=Math.round(actual);
-  if(!game&&chooseTiming(song,actual)){
+  if(!game&&!pins.length&&!capture&&chooseTiming(song,actual)){
     stopLineTimer();song.wordSync=false;studyOpen=-1;cur=-2;sync=initialShift(song,p);
     rebuildText(song);setLang(lang);updateSync();if(mode==='study')renderStudy();annotate(song);
   }
@@ -81,7 +86,7 @@ function reconcileDuration(p){
     s.expanded=true;
     const q=encodeURIComponent(firstArtist(s.artist)+' '+basicTitle(s.title));
     getJSON(LRC+'/search?q='+q,4000).then(data=>{
-      if(player!==p||song!==s||p.failed||game||lineRange||visible($('#linePicker'))||sync!==0)return;
+      if(player!==p||song!==s||p.failed||game||lineRange||visible($('#linePicker'))||sync!==0||pins.length)return;
       const ref={artistName:s.artist,trackName:s.title,versions:data};
       const added=timeOptions(ref).filter(v=>!s.versions.some(x=>x.id===v.id));
       if(added.length){
@@ -176,7 +181,7 @@ function sortVideos(s,items){
   }
   return out.sort((a,b)=>a.score-b.score);
 }
-async function findVideos(s){
+function findVideos(s){
   const key=store.get('ytkey','');
   const probes=[wikiVideos(s),articleVideos(s)];
   if(key)probes.push(dataVideos(s,key));
@@ -190,6 +195,8 @@ async function findVideos(s){
     if(videos.some(v=>v.len&&Math.abs(v.len-s.lyrDur)<2.1))first();
     else if(videos.length)setTimeout(first,800);
   }));
-  await Promise.race([found,all,new Promise(r=>setTimeout(r,7200))]);
-  return sortVideos(s,list);
+  // Preserve later results for fallback without delaying the first candidate.
+  const done=Promise.race([all,new Promise(r=>setTimeout(r,7200))]);
+  const ranked=()=>sortVideos(s,list);
+  return {early:Promise.race([found,done]).then(ranked),complete:done.then(ranked)};
 }

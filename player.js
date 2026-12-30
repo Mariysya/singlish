@@ -52,7 +52,9 @@ let raf,seeking=false;
 function loop(){
   cancelAnimationFrame(raf);
   const step=()=>{
-    if(!song||player.readOnly)return;const raw=player.time(), t=raw-sync+.018,L=song.lines; if(!paintFrame(raw)) {raf=requestAnimationFrame(step);return}
+    if(!song||player.readOnly)return;
+    const raw=player.time();if(!paintFrame(raw)){raf=requestAnimationFrame(step);return}
+    const t=lyricTime(raw)+.018,L=song.lines;
     let i=-1;for(let lo=0,hi=L.length;lo<hi;){const mid=(hi+lo)>>1;if(t>=L[mid].t){i=mid;lo=mid+1}else hi=mid}
     if(song.approx)i=-1;
     if(game&&(game.waiting||game.replay)&&game.active)i=Math.max(i,game.active.li); // paused before a gap line: show that line
@@ -196,7 +198,7 @@ function gameTick(t,i){
   if(g&&!game.waiting&&t>=gapStop(g).t){game.waiting=true;game.stopAt=gapStop(g);player.pause();setPlayIcon();showQ(g,true);return}
   if(g&&!game.waiting&&t>=L[g.li].t-1.4&&game.active!==g)showQ(g);
 }
-function gameReplay(g){const st=game.stopAt||gapStop(g);game.replay={until:st.to};player.seek(Math.max(0,st.from+sync));player.play();setTimeout(setPlayIcon,300)}
+function gameReplay(g){const st=game.stopAt||gapStop(g);game.replay={until:st.to};player.seek(Math.max(0,videoTime(st.from)));player.play();setTimeout(setPlayIcon,300)}
 function showQ(g,waiting){
   game.active=g;game.gaps.forEach(x=>x.el.classList.toggle('now',x===g));
   const bar=$('#gamebar');bar.classList.remove('hidden','shake');
@@ -224,7 +226,7 @@ function resolve(g,st){
   else{game.combo=0;updHud()}
   if(game.active===g){game.active=null;setTimeout(()=>{if(game&&!game.active)$('#gamebar').classList.add('hidden')},st==='ok'?350:700)}
   if(game.waiting){const activeGame=game,st=game.stopAt;game.waiting=false;game.pending={li:g.li,until:performance.now()+1300};game.replay=null;game.stopAt=null;game.lastT=null;
-    setTimeout(()=>{if(game===activeGame&&!game.done&&!game.waiting){if(st&&st.mode==='line')player.seek(Math.max(0,st.from+sync));player.play();setTimeout(setPlayIcon,300)}},st&&st.mode==='line'?900:500)}
+    setTimeout(()=>{if(game===activeGame&&!game.done&&!game.waiting){if(st&&st.mode==='line')player.seek(Math.max(0,videoTime(st.from)));player.play();setTimeout(setPlayIcon,300)}},st&&st.mode==='line'?900:500)}
   const active=game;if(game.gaps.every(x=>x.state!=='wait'))setTimeout(()=>{if(game===active)endGame()},1800);
 }
 function endGame(){

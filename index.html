@@ -10,9 +10,10 @@
 <link rel="icon" href="sound.svg">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('singlish.theme')==='dark'?'dark':'light'}catch{}</script>
 <link rel="stylesheet" href="karaoke.css">
-<link rel="stylesheet" href="style.css?v=4">
-<link rel="stylesheet" href="studio.css?v=4">
-<link rel="stylesheet" href="listen.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="studio.css?v=5">
+<link rel="stylesheet" href="listen.css?v=5">
+<link rel="stylesheet" href="practice.css?v=5">
 </head><body>
 <main id="home" class="screen">
   <header class="wrap sitehead">
@@ -24,6 +25,7 @@
     <div class="endnav">
       <button id="demo" title="Paper Stars · 1:10" aria-label="Увімкнути демо Paper Stars"><svg class="i" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg>Демо</button>
       <button id="theme" aria-label="Темна тема" aria-pressed="false" title="Змінити тему"><svg class="i moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3a9 9 0 1 0 10.5 11Z"/></svg><svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M2 12h2m16 0h2M12 2v2m0 16v2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg></button>
+      <button id="profileBtn" aria-label="Мій профіль" title="Мій профіль"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></button>
     </div>
   </header>
   <div id="songs">
@@ -60,6 +62,15 @@
       <div id="tablist"></div>
     </section>
   </div>
+  <section id="profileView" class="wrap hidden" aria-labelledby="profileName">
+    <div class="pf-head"><div class="pf-face" aria-hidden="true"></div><div><h1 id="profileName"></h1><p>Профіль у цьому браузері</p></div><button id="editProfile" aria-label="Налаштувати профіль"><svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="m14 5 5 5M3 21l5-1L21 7q1-1 0-2l-2-2q-1-1-2 0L4 16Z"/></svg><span>Налаштувати</span></button></div>
+    <div class="pf-grid">
+      <section class="pf-progress"><h2>Мій тиждень</h2><p id="dailyLabel"></p><div id="week" role="list"></div><p id="weeklyLabel"></p></section>
+      <section class="pf-lessons"><h2>Продовжити заняття</h2><div id="resumeLesson"></div><button id="reviewNow"></button></section>
+    </div>
+    <section id="shelf"><h2>Моя колекція</h2><div id="shelfButtons"></div></section>
+    <p class="pf-note">Словник, обране та прогрес зберігаються на цьому пристрої. Перед очищенням даних браузера збережи копію карток у словнику.</p>
+  </section>
   <section id="dictView" class="wrap hidden">
     <div class="dhead"><h1>Мій словник<span id="dCount"></span></h1><button class="solid" id="newWord"><svg class="i i-plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg> Додати</button></div>
     <button id="revCard"></button>
@@ -90,7 +101,12 @@
     <div class="mrow"><span>Переклад</span><div class="seg" id="langs"></div></div>
     <div class="mrow"><span>Розмір тексту</span><div class="seg"><button class="chip" id="smaller" aria-label="Менший текст">A−</button><button class="chip" id="bigger" aria-label="Більший текст">A+</button></div></div>
     <div class="mrow"><span>Зсув тексту</span><div class="seg" id="sync"><button id="earlier" title="Раніше на 0,25 с" aria-label="Текст на 0,25 секунди раніше">−</button><button title="Скинути" id="shift">0 с</button><button id="later" title="Пізніше на 0,25 с" aria-label="Текст на 0,25 секунди пізніше">+</button></div></div><div class="mrow" id="syncNow"><span>Підлаштувати рядок</span><button class="chip" id="alignNow">Обрати рядок</button></div>
-    <div id="linePicker" class="hidden"><label>Який рядок зараз звучить?<select aria-label="Обрати поточний рядок" id="pickLine"></select></label><button class="solid" id="syncLine">Синхронізувати зараз</button></div>
+    <div id="linePicker" class="hidden">
+      <label><span id="anchorTitle">Який рядок починається зараз?</span><select aria-label="Обрати поточний рядок" id="pickLine"></select></label>
+      <label id="pinChoice" hidden><input type="checkbox" id="keepPins"> Зберегти попередні мітки й вирівняти темп між ними</label>
+      <p id="timeTip"></p><button class="solid" id="syncLine">Синхронізувати</button>
+      <button id="undoPoint" hidden>Скасувати останню мітку</button>
+    </div>
     <div class="mrow"><span>Повтор відрізка</span><div class="seg"><button id="markA" title="Початок фрагмента">A</button><button id="markB" title="Кінець фрагмента">B</button><button id="clearAB">Скинути</button></div></div><div class="mrow"><span>Запис</span><button class="chip" id="replaceMedia">Інша версія</button></div><div class="mrow"><span>Що послухати далі</span><button class="chip" id="recBtn">Рекомендації</button></div>
   </div>
   <div id="status" role="status"></div>
@@ -100,7 +116,7 @@
       <div id="ytwrap" class="hidden"></div>
       <div id="albumArt" aria-hidden="true"></div>
       <div id="syncInfo"></div>
-      <div id="quickSync"><button id="fixSync">Підлаштувати текст</button><button id="nextVersion">Інша версія</button></div>
+      <div id="quickSync"><button id="introSkip" hidden>До першого рядка</button><button id="fixSync">Підлаштувати текст</button><button id="nextVersion">Інша версія</button></div>
     </aside>
   <div id="study" class="hidden"></div>
   <div id="stage"><ul id="lyrics" aria-label="Текст пісні"></ul></div>
@@ -138,11 +154,12 @@
 
 <div id="toast" role="status"></div>
 
-<script src="base.js?v=4"></script>
-<script src="catalog.js?v=4"></script>
-<script src="player.js?v=4"></script>
-<script src="coach.js?v=4"></script>
-<script src="dictionary.js?v=4"></script>
-<script src="matching.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="base.js?v=5"></script>
+<script src="catalog.js?v=5"></script>
+<script src="player.js?v=5"></script>
+<script src="coach.js?v=5"></script>
+<script src="dictionary.js?v=5"></script>
+<script src="matching.js?v=5"></script>
+<script src="practice.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body></html>

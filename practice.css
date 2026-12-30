@@ -1,0 +1,81 @@
+/* Profile and timing controls */
+#profileBtn{height:42px;width:42px;padding:0;justify-content:center;align-items:center;display:flex;border-radius:50%;background:var(--wash);color:var(--pop);font:740 17px Onest;border:1px solid transparent}
+#profileBtn[aria-pressed=true],#profileBtn:hover{color:var(--accent-ink);background:var(--pop)}
+#profileBtn .i{width:21px;height:21px}
+#profileView{max-width:990px;padding:30px 0 42px}
+#profileView :is(p,h1,h2){margin:0}
+#profileView h2{letter-spacing:-.7px;font:710 23px/1.18 Onest;color:inherit}
+.pf-head{display:flex;gap:17px;align-items:center;padding:0 0 28px}
+.pf-head div:nth-child(2){min-width:0}
+.pf-face{display:grid;place-items:center;flex:none;height:79px;width:79px;border-radius:26px;background:linear-gradient(155deg,#9c78fc,#5735c6);color:white;font:760 36px/1 Onest;transform:rotate(-5deg)}
+#profileName{font:750 clamp(27px,3.2vw,44px)/1.12 Onest;letter-spacing:-1.45px;overflow-wrap:anywhere}
+#profileView .pf-head p{color:var(--soft);margin-top:6px;font:510 14px/1.45 Onest}
+#editProfile{display:flex;align-items:center;flex:none;gap:9px;margin-left:auto;border:1px solid var(--edge);background:var(--panel);border-radius:26px;font:620 14px Onest;padding:13px 18px;color:var(--text)}
+#editProfile:hover{background:var(--wash);color:var(--pop)}
+.pf-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+.pf-grid>section,#shelfButtons button{border-radius:26px;border:1px solid var(--edge);background:var(--panel);padding:28px;min-width:0}
+.pf-grid .pf-progress{color:white;background:radial-gradient(ellipse at 90% -40%,#7152bc 0,transparent 72%),#26233f;border-color:transparent;display:grid;grid-template-rows:auto auto 1fr auto}
+#profileView #dailyLabel{margin-top:7px;color:#e1d9fc;font:550 15px/1.4 Onest}
+#week{display:flex;justify-content:space-around;align-items:stretch;gap:8px;margin:22px 0 15px}
+#week>div{display:grid;grid-template-rows:1fr auto;justify-items:center;gap:7px;flex:1;min-height:92px}
+#week i{display:flex;align-items:flex-end;min-height:68px;width:min(80%,29px);border-radius:12px;background:#ffffff18;overflow:hidden}
+#week b{display:block;width:100%;height:var(--done);background:#b9a8fa;border-radius:12px;min-height:0}
+#week small{font:550 13px/1.3 Onest;color:#d9d4ea}
+#week .today i{box-shadow:inset 0 0 0 1px #d6f7787a}
+#week .today small{color:var(--acid)}
+#week .today b{background:var(--acid);min-height:3px}
+#weeklyLabel{font:520 14px/1.5 Onest;color:#d9d4ea}
+.pf-lessons{display:flex;flex-direction:column;gap:20px}
+#resumeLesson{margin:auto 0}
+.lessonLink{display:flex;gap:15px;align-items:center;width:100%;min-height:80px;background:transparent;text-align:left;padding:6px 0;color:inherit}
+.lessonLink .pfPlay{width:58px;height:58px;display:grid;place-items:center;flex:none;border-radius:50%;color:var(--accent-ink);background:var(--pop)}
+.pfPlay .i{width:23px;height:23px;fill:currentColor}
+.lessonLink>span:last-child{min-width:0}
+.lessonLink :is(strong,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lessonLink strong{font:700 20px/1.4 Onest;letter-spacing:-.5px}
+.lessonLink:hover strong{color:var(--pop)}
+.lessonLink small{font:510 14px/1.6 Onest;color:var(--soft)}
+#reviewNow{width:100%;border-radius:16px;padding:15px;color:var(--pop);background:var(--wash);font:660 16px Onest;justify-content:center}
+#reviewNow:hover{background:var(--pop);color:var(--accent-ink)}
+#shelf{margin:32px 0 21px}
+#shelfButtons{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:17px}
+#shelfButtons button{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:19px 23px;align-items:center;text-align:left;border-radius:21px}
+#shelfButtons .i{height:24px;width:24px;color:var(--pop)}
+#shelfButtons strong{font:740 29px/1.2 Onest;color:var(--text)}
+#shelfButtons span{grid-column:span 2;font:550 15px/1.5 Onest;color:var(--soft)}
+#shelfButtons button:hover{border-color:var(--pop)}
+.pf-note,#prefs p{color:var(--soft);font:470 13px/1.55 Onest}
+#prefs,#prefs label{display:grid;gap:9px;text-align:left;font:570 14px Onest}
+#prefs{gap:16px}
+#prefs select,#prefs input{width:100%;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--edge);color:var(--text);font:530 16px Onest;margin:0}
+#prefs .solid{justify-content:center}
+#quickSync #introSkip{background:var(--pop);color:var(--accent-ink)}
+#more #pinChoice{display:flex;align-items:center;gap:9px;cursor:pointer;font:530 14px Onest}
+#keepPins{accent-color:#9279f7;width:18px;height:18px;flex:none}
+#more #timeTip{font:480 13px/1.43 Onest;margin:2px 0 7px;color:inherit;opacity:.87}
+#more #undoPoint{color:inherit;background:transparent;justify-content:center;text-decoration:underline}
+#more #linePicker{min-width:0}
+#more #pickLine{min-width:0;max-width:100%}
+@media(max-width:930px){
+.sitehead nav{position:static;transform:none}
+.sitehead{gap:0}
+.pf-grid>section{padding:22px}
+#shelfButtons button{padding:16px}
+}
+@media(max-width:740px){
+#profileView{padding-top:18px}
+.pf-grid{grid-template-columns:1fr;gap:13px}
+.pf-lessons{grid-row:1;gap:12px}
+.pf-head{padding-bottom:20px;gap:12px}
+.pf-face{width:56px;height:56px;border-radius:19px;font-size:26px}
+#editProfile{padding:11px}
+#editProfile span{display:none}
+#shelf{margin-top:24px}
+#shelfButtons{grid-template-columns:1fr 1fr;gap:10px}
+#profileView h2{font-size:21px}
+#profileView .pf-head p{font-size:12px}
+}
+@media(max-width:680px){#profileBtn{width:37px;height:37px}}
+@media(max-width:410px){#profileBtn{width:33px;height:33px;font-size:15px}#profileBtn .i{width:18px;height:18px}}
+@media(max-width:378px){.sitehead #brand{font-size:0;gap:0}.pf-grid>section{padding:18px}.pf-face{width:46px;height:46px;border-radius:16px}#profileName{font-size:24px}}
+@media(max-width:460px),(max-height:680px){#quickSync:has(#introSkip:not([hidden])) #nextVersion{display:none}}

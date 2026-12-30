@@ -29,9 +29,12 @@ const suggestions=IDEAS.map(q=>{const [artist,track]=q.split(' — ');return {ar
 let chart=suggestions;
 function homeView(v){
   const dictionary=v==='dict';
-  show($('#songs'),!dictionary);show($('#dictView'),dictionary);
+  const personal=v==='profile';
+  show($('#profileView'),personal);$('#profileBtn').setAttribute('aria-pressed',String(personal));
+  if(personal)renderProfile();
+  show($('#songs'),!dictionary&&!personal);show($('#dictView'),dictionary);
   document.querySelectorAll('#hnav button').forEach(b=>{b.classList.toggle('on',b.dataset.v===v);b.setAttribute('aria-pressed',String(b.dataset.v===v))});
-  if(dictionary)renderDict();else refreshChips();
+  if(dictionary)renderDict();else if(!personal)refreshChips();
   scrollTo(0,0);
 }
 $('#brand').onclick=()=>homeView('songs');
@@ -80,19 +83,21 @@ function busy(label){
   $('#loading div').textContent=label;show($('#loading'));return ++request;
 }
 $('#loading button').onclick=()=>{++request;show($('#loading'),false)};
-async function fetchTrack(fn,cover){
+async function fetchTrack(fn,cover,resumeAt){
   const id=busy('Шукаю текст…');
   try{
     const x=await fn();if(id!==request)return;
     show($('#loading'),false);
     if(!x)return toast('Текст не знайдено. Спробуй пошук за назвою.');
-    await playTrack(x,cover);
+    await playTrack(x,cover,resumeAt);
   }catch{if(id===request){show($('#loading'),false);toast('Не вдалося відкрити пісню. Перевір з’єднання.')}}
 }
-function openById(id,cover){return fetchTrack(async()=>{
-  const x=await getJSON(LRC+'/get/'+encodeURIComponent(id));
-  return {...x,versions:[x,...(await searchSongs(x.artistName+' — '+x.trackName).catch(()=>[])).flatMap(r=>r.versions||[]).filter(r=>r.id!==x.id&&sameRecording(r,x))]};
-},cover)}
+function openById(id,cover,resumeAt){return fetchTrack(async()=>{
+  const read=key=>getJSON(LRC+'/get/'+encodeURIComponent(key));
+  const ref=resumeAt?.timing;
+  const x=Number.isSafeInteger(ref)&&ref>0&&ref!==id?await read(ref).catch(()=>read(id)):await read(id);
+  return {...x,id,versions:[x]};
+},cover,resumeAt)}
 function playRec(r){return fetchTrack(async()=>{
   const list=await searchSongs(r.artist+' — '+r.track);
   const match=list.find(x=>sameRecording(x,{artistName:r.artist,trackName:r.track}));
@@ -115,12 +120,12 @@ function remember(s){
   const old=store.get('recent',[]).filter(x=>typeof x==='string'?x!==item.artist+' — '+item.track:x.id!==item.id);
   store.set('recent',[item,...old].slice(0,15));refreshChips();
 }
-function demo(){
+function demo(resumeAt=null){
   // Use the pre-rendered original so the first tap can start playback on mobile.
-  const s={...DEMO,lyrDur:DEMO.duration};
+  const s={...DEMO,lyrDur:DEMO.duration,resumeAt};
   start(s,new FilePlayer('paper-stars.wav',s.duration,true),true);
 }
-$('#demo').onclick=demo;
+$('#demo').onclick=()=>demo();
 const webPage=/^https?:$/.test(location.protocol);
 const validVideoId=id=>typeof id==='string'&&/^[\w-]{11}$/.test(id);
 function knownClip(s){
@@ -137,20 +142,21 @@ function prepared(x,cover){
   chooseTiming(s,duration);
   return s;
 }
-async function playTrack(x,cover){
+async function playTrack(x,cover,resumeAt){
   const s=prepared(x,cover);
   if(!s)return toast('Немає тексту для цього запису. Вибери іншу версію.');
   if(!webPage)return textOnly(s,'Щоб відкрити відео, перейди на сайт Singlish.');
-  const saved=store.get('video:'+s.id,''),official=knownClip(s);
+  s.resumeAt=resumeAt;
+  const saved=resumeAt?.video||store.get('video:'+s.id,''),official=knownClip(s);
   const fast=sortVideos(s,[{id:saved,saved:true},{id:official,official:true}]);
-  const pending=findVideos(s).catch(()=>[]);
-  if(fast.length)return playVideo(s,fast,pending);
+  const search=findVideos(s);
+  if(fast.length)return playVideo(s,fast,search.complete);
   const id=busy('Шукаю запис…');
-  const list=await pending;
+  const list=await search.early;
   if(request!==id)return;
   show($('#loading'),false);
   if(!list.length)return textOnly(s,'Запис не знайдено. Можна розбирати текст і слухати вимову.');
-  playVideo(s,list);
+  return playVideo(s,list,search.complete);
 }
 function messageFor(code){
   return ({
@@ -169,7 +175,7 @@ function textOnly(s,message){
   const retry=document.createElement('button');retry.textContent='Спробувати ще';
   retry.onclick=async()=>{
     retry.disabled=true;retry.textContent='Пошук…';
-    const videos=sortVideos(s,[...await findVideos(s).catch(()=>[]),{id:knownClip(s),official:true}]);
+    const videos=sortVideos(s,[...await findVideos(s).complete,{id:knownClip(s),official:true}]);
     if(player!==p)return;
     retry.disabled=false;retry.textContent='Спробувати ще';
     if(!videos.length)return toast('Інших доступних записів не знайдено.');
@@ -192,14 +198,14 @@ function loadYT(){
 }
 class Video{
   constructor(list,duration,pending){
-    this.yt=true;this.list=list;this.fallback=duration;this.k=0;
+    this.yt=true;this.bad=new Set();this.list=list;this.fallback=duration;this.k=0;
     this.pending=pending?.then(extra=>{
       for(const v of extra)if(!this.list.some(a=>a.id===v.id))this.list.push(v);
       this.pending=null;if(player===this)this.buttons();
     });
   }
   buttons(){
-    const canSwitch=this.k+1<this.list.length;
+    const canSwitch=this.list.some((v,i)=>i!==this.k&&!this.bad.has(v.id));
     $('#nextVersion').disabled=!!this.switching;
     show($('#nextVersion'),canSwitch);
     show($('#replaceMedia').closest('.mrow'),canSwitch);
@@ -215,36 +221,56 @@ class Video{
         onStateChange:e=>{
           if(player!==this||this.failed||!this.ready)return;
           if(e.data===1){
-            this.switching=false;this.buttons();this.raw=null;this.hasPlayed=true;
+            this.switching=false;this.buttons();this.raw=null;this.hasPlayed=true;clearTimeout(this.startup);
+            show($('#videoNotice'),false);restorePosition(this);
             reconcileDuration(this);store.set('video:'+song.id,this.list[this.k].id);
             setRate(rate);setStatus('');
           }
           if(e.data===0)onEnd();
+          if(e.data===2){clearTimeout(this.startup);finishPractice()}
           setPlayIcon();
         },
         onPlaybackRateChange:e=>{if(player===this&&Number(e.data)>0){rate=+e.data;$('#speed').value=String(rate).replace(/^0\./,'.');this.raw=null}},
-        onAutoplayBlocked:()=>{if(player===this&&!this.failed)setStatus('Натисни ▶, щоб запустити запис.')},
+        onAutoplayBlocked:()=>{clearTimeout(this.startup);if(player===this&&!this.failed)setStatus('Натисни ▶, щоб запустити запис.')},
         onError:e=>{if(player!==this||this.failed)return;clearTimeout(this.timer);if(!this.ready)rej(Error(String(e.data)));else this.next(+e.data)}
       }});
     });
   }
   async next(code=0){
     if(this.switching||player!==this||this.failed)return;
+    clearTimeout(this.startup);finishPractice();closeAlignment(false);
+    if(code)this.bad.add(this.list[this.k].id);
     if(code===153)return mediaError(this,code);
     this.switching=true;this.buttons();setStatus('Шукаю іншу версію…');
     if(code)store.set('video:'+song.id,null);
-    if(this.k+1>=this.list.length&&this.pending)await this.pending;
+    const nextSlot=()=>{for(let n=1;n<this.list.length;n++){
+      const j=(this.k+n)%this.list.length;
+      if(!this.bad.has(this.list[j].id))return j;
+    }return -1};
+    if(nextSlot()<0&&this.pending)await this.pending;
     if(player!==this||this.failed)return;
     this.switching=false;
-    if(this.k+1>=this.list.length){
+    const slot=nextSlot();
+    if(slot<0){
       this.buttons();if(code)return mediaError(this,code);
       setStatus('');return toast('Інших записів поки немає.');
     }
     if(game)quitGame(true);stopLineTimer();endBrowse();
-    this.k++;this.matched=null;this.hasPlayed=false;this.raw=null;
+    this.k=slot;this.matched=null;this.hasPlayed=false;this.raw=null;
     this.buttons();cur=-2;sync=initialShift(song,this);updateSync();
-    setStatus('Завантажую іншу версію…');
-    this.p.loadVideoById(this.list[this.k].id);
+    show($('#videoNotice'),false);setStatus('Завантажую іншу версію…');
+    this.watchStart();this.p.loadVideoById(this.list[this.k].id);
+  }
+  watchStart(){
+    clearTimeout(this.startup);
+    this.startup=setTimeout(()=>{
+      if(player!==this||this.failed||!this.ready||this.playing||this.hasPlayed)return;
+      const notice=$('#videoNotice');notice.replaceChildren();
+      const retry=document.createElement('button');retry.textContent='Повторити запуск';
+      retry.onclick=()=>{if(player===this){show(notice,false);this.play()}};
+      notice.append('Відео ще не почалося. ',retry);show(notice);
+      setStatus('');
+    },8500);
   }
   get duration(){return (this.ready&&this.p.getDuration())||this.fallback}
   get playing(){return this.ready&&this.p.getPlayerState()===1}
@@ -255,10 +281,10 @@ class Video{
     if(this.raw!==raw){this.raw=raw;this.at=now}
     return raw+Math.min(.28,(now-this.at)/1000)*rate;
   }
-  play(){if(this.ready)this.p.playVideo();else toast('Відео ще завантажується')}
-  pause(){if(this.ready)this.p.pauseVideo()}
+  play(){if(this.ready){if(!this.hasPlayed)this.watchStart();this.p.playVideo()}else toast('Відео ще завантажується')}
+  pause(){clearTimeout(this.startup);if(this.ready)this.p.pauseVideo()}
   seek(t){if(this.ready){this.raw=null;this.p.seekTo(t,true)}}
-  destroy(){this.ready=false;this.cancelInit?.();this.p?.destroy?.();this.p=null;$('#ytwrap').replaceChildren()}
+  destroy(){clearTimeout(this.startup);this.ready=false;this.cancelInit?.();this.p?.destroy?.();this.p=null;$('#ytwrap').replaceChildren()}
 }
 function mediaError(p,code){
   if(player!==p)return;
@@ -274,17 +300,29 @@ async function playVideo(s,ids,pending){
     $('#dur').textContent=fmt(p.duration);setStatus('');
     p.buttons();setRate(rate);
     if(document.visibilityState==='visible')p.play();
-  }catch(error){if(player===p)mediaError(p,error.message)}
+  }catch(error){
+    if(player!==p)return;
+    if(['2','5','100','101','150'].includes(error.message)){
+      if(p.pending)await p.pending;
+      if(player!==p)return;
+      if(p.list.length>1){
+        store.set('video:'+s.id,null);
+        return playVideo({...s,resumeAt:p.resumeAt},p.list.slice(1));
+      }
+    }
+    mediaError(p,error.message);
+  }
 }
 $('#replaceMedia').onclick=$('#nextVersion').onclick=()=>{
   show($('#more'),false);
   if(player?.ready)player.next();else toast('Запис ще завантажується.');
 };
-$('#fixSync').onclick=()=>{closeBubble();show($('#more'));show($('#linePicker'),false);$('#alignNow').click();$('#pickLine').focus()};
+$('#fixSync').onclick=()=>{closeBubble();openAlignment(true)};
 function start(s,p,play){
   if(!song)lastScroll=scrollY;
   lang=store.get('lang','uk');
-  openSong(s,p);if(s.approx)showMode("study");remember(s);
+  p.resumeAt=s.resumeAt;s.resumeAt=null;
+  openSong(s,p);if(p.a)restorePosition(p);if(s.approx)showMode("study");remember(s);
   annotate(s);
   if(play)p.play();
 }
@@ -299,13 +337,14 @@ function setPlayIcon(){
 }
 function paintFrame(t){
   const playing=!!player.playing;
+  samplePractice(player,song,t,playing);
   if(playing&&player.yt&&player.hasPlayed&&!player.matched)reconcileDuration(player);
   if(framePlaying!==playing){framePlaying=playing;setPlayIcon()}
   if(frameTime===t&&cur!==-2&&!game&&(mode!=='study'||studyCur!==-2))return false;
   frameTime=t;
   const now=performance.now();
   if(now-lastTick>50||!playing||cur===-2){
-    lastTick=now;
+    lastTick=now;refreshIntro(t);
     if(!seeking){
       const value=Math.round(t/(player.duration||1)*1000);
       $('#seek').value=value;$('#seek').style.setProperty('--pct',value/10+'%');
@@ -316,7 +355,7 @@ function paintFrame(t){
   return true;
 }
 function preparePlayer(s,p){
-  show($('#videoNotice'),false);
+  show($('#videoNotice'),false);$('#introSkip').hidden=true;
   frameTime=-1;framePlaying=null;seeking=false;studyOpen=-1;show($('#linePicker'),false);
   $('#player').classList.toggle('reading',!!p.readOnly);
   $('#player').classList.toggle('noTimes',!!s.approx);
@@ -336,20 +375,23 @@ function preparePlayer(s,p){
 }
 function onEnd(){
   if(lineRange?.loop){player.seek(lineRange.from);player.play();return}
+  finishPractice();bookmark(player,song,player.duration);
   stopLineTimer();setPlayIcon();
   if(game)endGame();else if(song.meta)showRecs();
 }
 function teardown(){
+  finishPractice();closeAlignment(false);
   closeBubble();if(game)quitGame(true);stopLineTimer();endBrowse();
   cancelAnimationFrame(raf);window.speechSynthesis?.cancel();
   const old=player;player=null;song=null;old?.destroy();
   document.body.classList.remove('isplaying');
   ['gstart','more','recs','ytwrap'].forEach(id=>show($('#'+id),false));
 }
-$('#back').onclick=()=>{++request;teardown();show($('#player'),false);show($('#home'));scrollTo(0,lastScroll)};
-$('#moreBtn').onclick=()=>{closeBubble();show($('#more'),!visible($('#more')))};
-$('#moreClose').onclick=()=>show($('#more'),false);
-document.addEventListener('click',e=>{if(!e.target.closest('#more,#moreBtn,#fixSync'))show($('#more'),false)});
+$('#back').onclick=()=>{++request;teardown();show($('#player'),false);show($('#home'));if(visible($('#profileView')))renderProfile();scrollTo(0,lastScroll)};
+function closeMore(resume=true){show($('#more'),false);closeAlignment(resume)}
+$('#moreBtn').onclick=()=>{closeBubble();if(visible($('#more')))closeMore();else show($('#more'))};
+$('#moreClose').onclick=()=>closeMore();
+document.addEventListener('click',e=>{if(visible($('#more'))&&!e.target.closest('#more,#moreBtn,#fixSync'))closeMore(false)});
 function setRate(n){
   if(player?.a){player.a.preservesPitch=true;player.a.playbackRate=n}
   if(player?.yt&&player.ready){
@@ -361,21 +403,10 @@ function setRate(n){
   document.querySelectorAll('[data-a="slow"]').forEach(b=>b.classList.toggle('on',rate===.75));
 }
 $('#speed').onchange=e=>setRate(+e.target.value);
-$('#alignNow').onclick=()=>{
-  const panel=$('#linePicker');if(visible(panel)){show(panel,false);return}
-  const pick=$('#pickLine');pick.replaceChildren(...song.lines.map((l,i)=>new Option(fmt(l.t)+' · '+l.en,String(i))));
-  pick.value=String(nowLine());show(panel);
-};
-$('#syncLine').onclick=()=>{
-  const selected=song.lines[+$('#pickLine').value];
-  const shift=Math.round(100*(player.time()-selected.t))/100;
-  if(Math.abs(shift)>120)return toast('Зсув понад дві хвилини. Перевір версію пісні.');
-  stopLineTimer();sync=shift;rememberShift();cur=-2;
-  updateSync();show($('#linePicker'),false);show($('#more'),false);
-  toast('Рядок синхронізовано');
-};
+$('#alignNow').onclick=()=>visible($('#linePicker'))?closeAlignment():openAlignment(false);
+$('#syncLine').onclick=saveAlignment;
 function togglePlay(){
-  if(!player||player.readOnly||game?.waiting||game?.done||visible($('#gstart')))return;
+  if(capture||!player||player.readOnly||game?.waiting||game?.done||visible($('#gstart')))return;
   if(player.playing)player.pause();else{
     if(player.time()>=player.duration-.05)player.seek(0);
     player.play();
@@ -387,8 +418,8 @@ function seekTo(t){
   if(!player||player.readOnly||game?.waiting)return;
   if(lineRange)stopLineTimer();player.seek(clamp(t,0,player.duration-.01));cur=-2;
 }
-const nowLine=()=>atLine(cur>=0?cur:Math.max(0,song.lines.findLastIndex(l=>l.t+sync<=player.time()+.05)));
-function jumpLine(i,play=true){if(game?.waiting)return;seekTo(song.lines[atLine(i)].t+sync);endBrowse();if(play&&!player.playing)player.play()}
+const nowLine=()=>atLine(cur>=0?cur:Math.max(0,song.lines.findLastIndex(l=>videoTime(l.t)<=player.time()+.05)));
+function jumpLine(i,play=true){if(game?.waiting)return;seekTo(videoTime(song.lines[atLine(i)].t));endBrowse();if(play&&!player.playing)player.play()}
 $('#prev').onclick=()=>jumpLine(nowLine()-1,player.playing);
 $('#next').onclick=()=>jumpLine(cur<0?0:cur+1,player.playing);
 $('#rew').onclick=()=>seekTo(player.time()-10);
@@ -398,10 +429,17 @@ $('#seek').onchange=e=>{seeking=false;seekTo(e.target.value/1000*player.duration
 $('#seek').onpointercancel=()=>{seeking=false;cur=-2};
 function updateSync(delta){
   if(delta!=null){
-    stopLineTimer();sync=delta?clamp(Math.round((sync+delta)*100)/100,-120,120):0;rememberShift();cur=-2;
+    stopLineTimer();
+    if(!delta){sync=0;pins=[];previousMap=null}
+    else{
+      if(pins.some(([a,b])=>b+delta<0||Math.abs(b+delta-a)>120))return toast('Зсув виходить за межі запису');
+      sync=clamp(Math.round((sync+delta)*100)/100,-120,120);
+      pins=pins.map(([a,b])=>[a,+(b+delta).toFixed(3)]);
+    }
+    rememberShift();cur=-2;
   }
   describeTiming();
-  $('#shift').textContent=(sync>0?'+':'')+sync+' с';
+  $('#shift').textContent=pins.length>1?'Мітки · '+pins.length:(sync>0?'+':'')+sync+' с';
 }
 $('#earlier').onclick=()=>updateSync(-.25);
 $('#later').onclick=()=>updateSync(.25);
@@ -436,7 +474,7 @@ function playRange(start,end,loop,i=null){
 }
 function playLine(i,loop,j=i){
   const L=song.lines;
-  playRange(L[i].t+sync-.025,(L[j+1]?.t??Math.min(player.duration-sync,L[j].t+6))+sync,loop,i);
+  playRange(videoTime(L[i].t)-.025,Math.min(player.duration,videoTime(L[j+1]?.t??(L[j].t+6))),loop,i);
 }
 $('#repeat').onclick=()=>lineRange?.loop?stopLineTimer():playLine(nowLine(),true);
 $('#markA').onclick=()=>{stopLineTimer();markA=player.time();updateLoop();toast('Натисни B наприкінці фрагмента')};
@@ -455,14 +493,14 @@ document.addEventListener('keydown',e=>{
     if(visible($('#loading')))$('#loading button').click();
     else if(visible($('#review')))($('#rvQuit')||$('#rvEnd'))?.click();
     else if(visible($('#bubble')))closeBubble();
-    else if(visible($('#more')))show($('#more'),false);
+    else if(visible($('#more')))closeMore();
     else if(visible($('#recs')))$('#recsClose').click();
     else if(visible($('#gstart')))$('#gCancel').click();
     else if(game)quitGame();
-    else if(song)$('#back').click();
+    else if(song)$('#back').click();else if(visible($('#profileView')))homeView('songs');
     return;
   }
-  if(!player||player.readOnly||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.target.closest('textarea,input,select,[contenteditable]')||visible($('#gstart'))||visible($('#gres')))return;
+  if(!player||player.readOnly||capture||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.target.closest('textarea,input,select,[contenteditable]')||visible($('#gstart'))||visible($('#gres')))return;
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();togglePlay()}
   if(!game&&['ArrowLeft','ArrowRight'].includes(e.key)){
     e.preventDefault();const dir=e.key==='ArrowLeft'?-1:1;
